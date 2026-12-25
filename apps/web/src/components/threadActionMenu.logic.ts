@@ -7,6 +7,7 @@ import type { MessageResolver } from "../i18n/messages";
 export type ThreadActionMenuId =
   | "find"
   | "popout"
+  | "split"
   | "new-thread-on-branch"
   | "turn-into-project"
   | "project-settings"
@@ -155,6 +156,7 @@ export type SidebarThreadMenuState = Omit<
   readonly supports: Omit<ThreadActionMenuState["supports"], "autoSettleOptOut">;
   /** Delete asks first only while the confirm setting is on, so only then does it read Delete…. */
   readonly confirmsDelete: boolean;
+  readonly canSplit?: boolean;
 };
 
 /**
@@ -167,6 +169,7 @@ export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean
     "organize",
     "hand-off",
     "popout",
+    "split",
     "new-thread-on-branch",
     "project-settings",
     "mark-unread",
@@ -490,6 +493,9 @@ export function buildSidebarThreadMenuItems(
       ),
     ],
     [
+      ...(state.canSplit
+        ? [{ id: "split" as const, label: resolve(msg("Open in split view")) }]
+        : []),
       ...(state.canPopout
         ? [
             {
