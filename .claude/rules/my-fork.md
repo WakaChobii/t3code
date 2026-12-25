@@ -30,6 +30,6 @@ Never push to `upstream`, and never open a pull request there unless the user as
 
 ## Customizations so far
 
-- **Split view**: from pingdotgg/t3code#65037, web part only, adapted to v0.1.17. If upstream ships its own, drop ours.
+- **Split view**: from pingdotgg/t3code#65037, web part only, adapted to v0.1.17. If upstream ships its own, drop ours. Our fixes on top: file, diff and run actions in a side pane open that thread's own page (`showPanelOnPage`), panes survive disconnects, and panes close when their thread is archived or deleted.
 
 `.repos/` is left out on purpose (sparse checkout); it is unused reference code.

@@ -3498,6 +3498,10 @@ export default function ChatView(props: ChatViewProps) {
     if (activeThreadRef) useRightPanelStore.getState().setMaximized(activeThreadRef, false);
     runShellCommandStable(command);
   });
+  const runEmbeddedShellCommandStable = useStableCallback((command: string) => {
+    runShellCommandStable(command);
+    parentPanel?.showPage?.();
+  });
   // Main-thread surfaces show this reason; `/side` sent anyway gets it as a toast.
   const sideChatDisabledReason =
     activeThread?.lineage.sideChat === true
@@ -4286,7 +4290,10 @@ export default function ChatView(props: ChatViewProps) {
                     : {})}
                   onReplyToResponse={replyToResponseStable}
                   {...(activeProject && !runsOutsideHostCheckout
-                    ? { onRunShellCommand: parentPanel?.runShellCommand ?? runShellCommandStable }
+                    ? {
+                        onRunShellCommand:
+                          parentPanel?.runShellCommand ?? runEmbeddedShellCommandStable,
+                      }
                     : {})}
                   isWorking={isWorking}
                   runlessWorkActive={runlessWorkStartedAt !== null}

@@ -14,6 +14,7 @@ import {
   selectActiveRightPanelSurface,
   selectThreadPanelOpen,
   selectThreadRightPanelState,
+  showPanelOnPage,
   useRightPanelStore,
 } from "./rightPanelStore";
 
@@ -42,6 +43,24 @@ async function reloadRightPanelStore() {
 }
 
 describe("rightPanelStore", () => {
+  it("shows a split thread's page after the user opens something in its panel, not after a close", () => {
+    const store = useRightPanelStore.getState();
+    const shown: (string | undefined)[] = [];
+    const unregister = showPanelOnPage(refB, () =>
+      shown.push(
+        selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, refB)?.id,
+      ),
+    );
+    store.openFile(refA, "src/other.ts");
+    expect(shown).toEqual([]);
+    store.openFile(refB, "src/app.ts");
+    store.openFile(refB, "src/app.ts");
+    expect(shown).toEqual(["file:src/app.ts", "file:src/app.ts"]);
+    store.close(refB);
+    unregister();
+    store.openFile(refB, "src/app.ts");
+    expect(shown).toHaveLength(2);
+  });
   it("opens a hosted side chat's panel actions in its parent's panel until unhosted", () => {
     const store = useRightPanelStore.getState();
     const unhost = hostRightPanel(refB, refA);

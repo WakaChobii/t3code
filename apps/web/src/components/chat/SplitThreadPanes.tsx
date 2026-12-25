@@ -9,7 +9,6 @@ import type { CSSProperties, ReactNode } from "react";
 
 import { observeResize } from "../../lib/observeResize";
 import { useHiddenThreadKeys, useQuietThreadShell } from "../../state/entities";
-import { useEnvironment } from "../../state/environments";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { closeSplit, splitCapacityAtom, useThreadSplit } from "../../threadSplitStore";
@@ -92,10 +91,10 @@ export function SplitThread({
 }) {
   const gt = useGT();
   const navigate = useNavigate();
+  const close = () => closeSplit(threadRef);
   const shell = useQuietThreadShell(threadRef);
   const hidden = useHiddenThreadKeys().has(threadKey(threadRef));
-  const connected = useEnvironment(threadRef.environmentId)?.connection.phase === "connected";
-  const unavailable = hidden || !connected || shell?.archivedAt != null || shell?.deletedAt != null;
+  const unavailable = hidden || shell?.archivedAt != null || shell?.deletedAt != null;
   const title = unavailable ? gt`Thread unavailable` : shell?.title || gt`Untitled thread`;
   const open = () => {
     onSelect?.();
@@ -105,18 +104,20 @@ export function SplitThread({
     <SubagentPaneHeader
       title={title}
       onOpenInMainView={unavailable ? undefined : open}
-      onClose={() => closeSplit(threadRef)}
+      onClose={close}
     />
   );
   if (onSelect) return header;
   return (
     <section
       data-side-chat-pane
+      // Takes focus on a click outside its controls, so Escape and typing stay out of the main chat.
+      tabIndex={-1}
       aria-label={title}
-      className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-border ${stacked ? "border-t" : "border-l"}`}
+      className={`relative outline-none flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-border ${stacked ? "border-t" : "border-l"}`}
     >
       {header}
-      {unavailable ? null : <EmbeddedThread threadRef={threadRef} />}
+      {unavailable ? null : <EmbeddedThread threadRef={threadRef} onGone={close} />}
     </section>
   );
 }
