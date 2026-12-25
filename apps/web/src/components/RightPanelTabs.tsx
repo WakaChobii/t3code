@@ -129,6 +129,7 @@ import { resolvePullRequestReferenceHost } from "./pullRequest/pullRequestDetail
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
 import { isElementOfAnyWindow, useOwnerWindow } from "~/lib/ownerWindow";
+import { splitColumnOwnsKey } from "~/lib/splitColumn";
 import { surfaceShortcutKey } from "~/lib/surfaceShortcutKey";
 import { textDirection } from "~/textDirection";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
@@ -493,12 +494,14 @@ function RightPanelEmptyState(props: {
 
   // The panel's own window: a thread pop-out's panel must not take the main window's keys.
   const view = useOwnerWindow();
+  const launcherRef = useRef<HTMLDivElement>(null);
   const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
     if (!props.open) return;
     const action = surfaceShortcutActionForKey(availableActions, event);
     if (!action) return;
     if (view.document.querySelector(LAUNCHER_SHORTCUT_BLOCKING_LAYERS)) return;
     const target = event.composedPath()[0] ?? event.target;
+    if (!splitColumnOwnsKey(event.target, launcherRef.current)) return;
     if (isElementOfAnyWindow(target) && surfaceShortcutTargetsTypingContext(target)) return;
     event.preventDefault();
     event.stopPropagation();
@@ -551,6 +554,7 @@ function RightPanelEmptyState(props: {
 
   return (
     <div
+      ref={launcherRef}
       data-workspace-focus-default
       tabIndex={0}
       onKeyDown={handleKeyDown}
@@ -1462,6 +1466,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     !addSurfaceMenuOpen && view.document.querySelector(LAUNCHER_SHORTCUT_BLOCKING_LAYERS) !== null;
   const onNewSurfaceKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing) return;
+    if (!splitColumnOwnsKey(event.target, addSurfaceTriggerRef.current)) return;
     if (
       resolveShortcutCommand(event, props.keybindings, {
         matchCommand: (candidate) => candidate === "rightPanel.new",

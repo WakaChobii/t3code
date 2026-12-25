@@ -7,10 +7,10 @@ export function isPreviewFocused(doc: Document = document): boolean {
   // Page overlays of a sheet-hosted browser render outside the panel, above its webview.
   if (activeElement.closest("[data-browser-surface-overlay]")) return true;
   // A side chat shares the preview's right panel but is a chat, not the preview.
-  return (
-    activeElement.closest("[data-preview-panel-mode]") !== null &&
-    activeElement.closest("[data-side-chat-pane]") === null
-  );
+  // A split column is such a pane too, around its own panel.
+  const panel = activeElement.closest("[data-preview-panel-mode]");
+  const pane = activeElement.closest("[data-side-chat-pane]");
+  return panel !== null && (pane === null || pane.contains(panel));
 }
 
 /** Narrower than isPreviewFocused, whose panel also hosts PR, diff, files and other surfaces. */

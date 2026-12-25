@@ -13,6 +13,7 @@ import { usePanelAnimationSettings, usePanelPresence } from "../../panelAnimatio
 import { useThreadRefs } from "../../state/entities";
 import { useTerminalUiStateStore } from "../../terminalUiStateStore";
 import { useThreadPopoutStore } from "../../threadPopoutStore";
+import { useThreadSplit } from "../../threadSplitStore";
 import {
   MAX_HIDDEN_MOUNTED_TERMINAL_THREADS,
   reconcileMountedTerminalThreadIds,
@@ -23,6 +24,8 @@ import {
 } from "../PersistentThreadTerminals";
 
 interface ChatTerminalDrawersProps {
+  /** A split column keeps no drawer but its own. */
+  readonly ownThreadOnly: boolean;
   readonly activeThreadKey: string | null;
   readonly activeTerminalOpen: boolean;
   readonly composerHeight: number;
@@ -40,10 +43,13 @@ interface ChatTerminalDrawersProps {
 /**
  * Keeps terminal drawers mounted for recently open threads, so switching back to one finds its
  * sessions as they were. A terminal has one view: a thread in its own window is mounted there
- * only, so the main window drops its drawer and a pop-out keeps no drawer but its own.
+ * only, so the main window drops its drawer and a pop-out keeps no drawer but its own. The same
+ * goes for a thread shown in a split column.
  */
 export function ChatTerminalDrawers(props: ChatTerminalDrawersProps) {
-  const { activeThreadKey } = props;
+  const { activeThreadKey, ownThreadOnly } = props;
+  const split = useThreadSplit();
+  const splitThreadKeys = split.threads.map(scopedThreadKey);
   const openTerminalThreadKeys = useTerminalUiStateStore(
     useShallow((state) =>
       Object.entries(state.terminalUiStateByThreadKey).flatMap(
@@ -73,11 +79,14 @@ export function ChatTerminalDrawers(props: ChatTerminalDrawersProps) {
     useShallow((state) => state.popouts.map((popout) => popout.key)),
   );
   const existingOpenTerminalThreadKeys = (() => {
-    if (!inMainWindow) return [];
+    if (!inMainWindow || ownThreadOnly) return [];
     const existingThreadKeys = new Set<string>([...serverThreadKeys, ...draftThreadKeys]);
     return openTerminalThreadKeys.filter(
       (nextThreadKey) =>
-        existingThreadKeys.has(nextThreadKey) && !poppedOutThreadKeys.includes(nextThreadKey),
+        existingThreadKeys.has(nextThreadKey) &&
+        !poppedOutThreadKeys.includes(nextThreadKey) &&
+        // Off screen or not, a split thread mounts its drawer in its own column.
+        (nextThreadKey === activeThreadKey || !splitThreadKeys.includes(nextThreadKey)),
     );
   })();
   const reconciledMountedTerminalThreadKeys = reconcileMountedTerminalThreadIds({

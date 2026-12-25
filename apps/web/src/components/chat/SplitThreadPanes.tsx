@@ -4,7 +4,7 @@ import { splitCapacity, splitLayout } from "@t3tools/client-runtime/state/thread
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
-import { Columns2Icon, Rows2Icon } from "lucide-react";
+import { ArrowUpRightIcon, Columns2Icon, Rows2Icon, XIcon } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 
 import { observeResize } from "../../lib/observeResize";
@@ -13,9 +13,24 @@ import { buildThreadRouteParams } from "../../threadRoutes";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { closeSplit, splitCapacityAtom, useThreadSplit } from "../../threadSplitStore";
 import { EmbeddedThread } from "./EmbeddedThread";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { Button } from "../ui/button";
 import { SubagentPaneHeader } from "./SideThreadPane";
 
-// Only the main chat row measures the space left by the sidebar and right panel.
+const COLUMN = "relative flex min-h-0 min-w-0 flex-1 overflow-hidden";
+// The panel toggles sit in the window's corner; in split view each column has its own.
+const SPLIT_COLUMN = "[&_[data-workspace-titlebar-controls]]:absolute";
+// Only the column under the window's own buttons keeps clear of them.
+const AWAY_FROM_WINDOW_CONTROLS = {
+  "--workspace-native-controls-inset": "0px",
+  "--workspace-controls-right": "0.75rem",
+} as CSSProperties;
+const BELOW_TITLE_BAR = {
+  ...AWAY_FROM_WINDOW_CONTROLS,
+  "--workspace-controls-top": "0px",
+} as CSSProperties;
+
+// Measures the space every column shares, which excludes the sidebar.
 function observeSplitSize(row: HTMLDivElement) {
   const stop = observeResize(row, ([entry]) => {
     if (!entry) return;
@@ -48,9 +63,20 @@ export function SplitThreadPanes({
       data-thread-split-main={main ? scopedThreadKey(main) : undefined}
       className={`group/split relative flex min-h-0 min-w-0 flex-1 ${layout?.stacked ? "flex-col" : ""}`}
     >
-      {children}
-      {layout?.visible.map((ref) => (
-        <SplitThread key={scopedThreadKey(ref)} threadRef={ref} stacked={layout.stacked} />
+      <div
+        data-split-column
+        className={`${COLUMN} ${layout?.visible.length ? SPLIT_COLUMN : ""}`}
+        style={layout?.visible.length && !layout.stacked ? AWAY_FROM_WINDOW_CONTROLS : undefined}
+      >
+        {children}
+      </div>
+      {layout?.visible.map((ref, index) => (
+        <SplitThread
+          key={scopedThreadKey(ref)}
+          threadRef={ref}
+          stacked={layout.stacked}
+          last={index === layout.visible.length - 1}
+        />
       ))}
       {layout?.canAdd ? (
         <div
@@ -81,11 +107,13 @@ export function SplitThreadPanes({
 
 export function SplitThread({
   threadRef,
-  stacked,
+  stacked = false,
+  last = false,
   onSelect,
 }: {
   threadRef: ScopedThreadRef;
   stacked?: boolean;
+  last?: boolean;
   /** In the picker only the header is shown, including for panes that no longer fit. */
   onSelect?: () => void;
 }) {
@@ -108,16 +136,54 @@ export function SplitThread({
     />
   );
   if (onSelect) return header;
+  const actions = (
+    <div className="ml-1 flex items-center">
+      <SharedTooltipTrigger
+        render={
+          <Button
+            variant="ghost-muted"
+            size="icon-xs"
+            className="[-webkit-app-region:no-drag]"
+            aria-label={gt`Open in main view`}
+            onClick={open}
+          >
+            <ArrowUpRightIcon />
+          </Button>
+        }
+        label={gt`Open in main view`}
+        side="bottom"
+      />
+      <Button
+        variant="ghost-muted"
+        size="icon-xs"
+        className="[-webkit-app-region:no-drag]"
+        aria-label={gt`Close`}
+        onClick={close}
+      >
+        <XIcon />
+      </Button>
+    </div>
+  );
   return (
     <section
       data-side-chat-pane
+      data-split-column
       // Takes focus on a click outside its controls, so Escape and typing stay out of the main chat.
       tabIndex={-1}
       aria-label={title}
-      className={`relative outline-none flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-border ${stacked ? "border-t" : "border-l"}`}
+      className={`${COLUMN} ${SPLIT_COLUMN} flex-col border-border outline-none ${stacked ? "border-t" : "border-l"}`}
+      style={stacked ? BELOW_TITLE_BAR : last ? undefined : AWAY_FROM_WINDOW_CONTROLS}
     >
-      {header}
-      {unavailable ? null : <EmbeddedThread threadRef={threadRef} onGone={close} />}
+      {unavailable ? (
+        header
+      ) : (
+        <EmbeddedThread
+          threadRef={threadRef}
+          onGone={close}
+          header={header}
+          column={{ actions, titleBar: !stacked }}
+        />
+      )}
     </section>
   );
 }

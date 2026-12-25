@@ -626,22 +626,6 @@ export function rightPanelHostRef(ref: ScopedThreadRef): ScopedThreadRef {
   return panelHosts.get(scopedThreadKey(ref)) ?? ref;
 }
 
-// A thread shown without its side panel, as in split view, has it on its own page.
-const panelPages = new Map<string, () => void>();
-let openedPanelPage: (() => void) | undefined;
-
-/**
- * Sends the user to the page with `ref`'s panel, through `show`, when they open something in that
- * panel, until the returned cleanup runs.
- */
-export function showPanelOnPage(ref: ScopedThreadRef, show: () => void): () => void {
-  const threadKey = scopedThreadKey(ref);
-  panelPages.set(threadKey, show);
-  return () => {
-    if (panelPages.get(threadKey) === show) panelPages.delete(threadKey);
-  };
-}
-
 const userAction = (
   state: RightPanelStoreState,
   guestKey: string,
@@ -678,7 +662,6 @@ const userActionOnThread = (
     };
   });
   const nextThread = updated.byThreadKey[threadKey] ?? EMPTY_THREAD_STATE;
-  if (nextThread.isOpen && !closesView) openedPanelPage = panelPages.get(threadKey);
   const threadPanelVisibilityByThreadKey =
     nextThread.isOpen && !closesView
       ? updateThreadPanelVisibilityMap(
@@ -1851,13 +1834,6 @@ useRightPanelStore.subscribe((next, previous) => {
       useClosedViewStore.getState().remember({ kind: "panel-tab", threadRef, surface });
     }
   }
-});
-
-// Navigates once the open is stored, so the page it leads to reads the new panel.
-useRightPanelStore.subscribe(() => {
-  const show = openedPanelPage;
-  openedPanelPage = undefined;
-  show?.();
 });
 
 function isConversationSurface(surface: RightPanelSurface) {

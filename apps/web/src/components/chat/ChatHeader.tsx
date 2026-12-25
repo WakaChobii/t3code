@@ -63,6 +63,8 @@ interface ChatHeaderProps {
   activeThreadLinkOrigin?: string | null | undefined;
   isServerThread: boolean;
   splitEnabled?: boolean;
+  /** Leaves room for a split column's own buttons beside the panel toggles. */
+  reserveColumnActions?: boolean;
   activeProject: EnvironmentProject | null;
   parentThreadLink: { threadId: ThreadId; title: string } | null;
   onOpenThread: (threadId: ThreadId) => void;
@@ -90,6 +92,7 @@ export const ChatHeader = memo(function ChatHeader({
   activeThreadLinkOrigin,
   isServerThread,
   splitEnabled,
+  reserveColumnActions,
   activeProject,
   parentThreadLink,
   onOpenThread,
@@ -299,7 +302,7 @@ export const ChatHeader = memo(function ChatHeader({
       ref={breadcrumbContainerRef}
       className={cn(
         "flex min-w-0 flex-1 items-center gap-2 sm:gap-3",
-        rightPanelOpen ? "pr-10" : "pr-24",
+        rightPanelOpen ? "pr-10" : reserveColumnActions ? "pr-38" : "pr-24",
       )}
       onContextMenu={handleHeaderContextMenu}
     >

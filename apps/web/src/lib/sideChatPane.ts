@@ -9,6 +9,8 @@ import type {
   SideThreadOpenTarget,
 } from "@t3tools/contracts";
 
+import type { ReactNode } from "react";
+
 import type { ToolCallDiffTarget } from "../diffPanelStore";
 import type { LinkedThreadTarget } from "@t3tools/client-runtime/linked-thread";
 import type { useNavigate } from "@tanstack/react-router";
@@ -24,6 +26,14 @@ export function isInSideChatPane(target: EventTarget | null): boolean {
   return isElementOfAnyWindow(target) && target.closest("[data-side-chat-pane]") !== null;
 }
 
+/** One of the threads beside the main one in split view. */
+export interface SplitColumn {
+  /** Buttons after the panel toggles: open in the main column, and close. */
+  readonly actions: ReactNode;
+  /** Whether the column reaches the window's title bar; a stacked one does not. */
+  readonly titleBar: boolean;
+}
+
 /**
  * Opens an embedded side thread's tool diffs in its parent's diff panel and runs its shell commands
  * in the parent's terminal drawer, since the embedded view hides its own. Other panel actions reach
@@ -32,11 +42,11 @@ export function isInSideChatPane(target: EventTarget | null): boolean {
 export interface SideChatParentPanel {
   /** The thread whose panel shows the embedded one. */
   readonly hostRef: ScopedThreadRef;
-  /** Absent in split view, where a diff opens in the embedded thread's own panel. */
+  /** Absent in split view, where the thread has its own panel and terminal drawer. */
   readonly openToolDiff?: (target: ToolCallDiffTarget) => void;
   readonly runShellCommand?: (command: string) => void;
-  /** Shows the embedded thread's own page after it ran a command in its own terminal. */
-  readonly showPage?: () => void;
+  /** Set in split view: the thread draws its whole workspace in this column. */
+  readonly column?: SplitColumn;
 }
 
 /**

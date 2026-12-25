@@ -54,6 +54,17 @@ const SIDE_CHAT_OWN_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
   "thread.previousTurn",
   "thread.nextTurn",
 ]);
+/** A split column has its own panels and terminals, so their commands stay in it too. */
+const isSplitColumnCommand = (command: KeybindingCommand) =>
+  SIDE_CHAT_OWN_COMMANDS.has(command) ||
+  command === "thread.stop" ||
+  command === "diff.toggle" ||
+  /^(terminal|rightPanel|threadPanel)\./.test(command);
+const isBlockedByOpenLayer = (command: KeybindingCommand) =>
+  command === "rightPanel.close" ||
+  command === "rightPanel.toggle" ||
+  command === "rightPanel.toggleMaximized" ||
+  command === "terminal.toggle";
 // The narrow right panel renders as a sheet-popup, so it must not block closing itself.
 const OPEN_LAYER = `:is(${TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR}):not([data-slot="sheet-popup"])`;
 
@@ -213,7 +224,10 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
       return;
     }
     if (!input.enabled || isCommandPaletteOpen(view)) return;
-    const inSideChatPane = sideChatOwnerFor(event.target) !== null;
+    const sideChatOwner = sideChatOwnerFor(event.target);
+    const inSideChatPane = sideChatOwner !== null;
+    // A split column, or a side chat in its panel, answers for its own panels.
+    if (sideChatOwner?.closest("section[data-split-column]")) return;
     if (!inSideChatPane && handleFindShortcut(event)) return;
     const terminalFocusOwner = getTerminalFocusOwner(doc);
     if (event.defaultPrevented && terminalFocusOwner === null) return;
@@ -257,12 +271,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     });
     if (!command || (inSideChatPane && !SIDE_CHAT_PANE_COMMANDS.has(command))) return;
     if (isRightPanelShortcutBlockedByContextMenu(command)) return;
-    const isBlockedByOpenLayer =
-      command === "rightPanel.close" ||
-      command === "rightPanel.toggle" ||
-      command === "rightPanel.toggleMaximized" ||
-      command === "terminal.toggle";
-    if (isBlockedByOpenLayer && doc.querySelector(OPEN_LAYER) !== null) return;
+    if (isBlockedByOpenLayer(command) && doc.querySelector(OPEN_LAYER) !== null) return;
     if (command === "thread.stop" && deferEscapeStop(event, doc)) return;
     const run =
       input.commands[command] ??
@@ -315,7 +324,10 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     if (input.threadFindActive && event.key === "Escape") return;
     if (handleFindShortcut(event)) return;
     const ownsCommand = (candidate: KeybindingCommand) =>
-      SIDE_CHAT_OWN_COMMANDS.has(candidate) || (splitPeer && candidate === "thread.stop");
+      splitPeer
+        ? isSplitColumnCommand(candidate) && input.commands[candidate] !== undefined
+        : SIDE_CHAT_OWN_COMMANDS.has(candidate);
+    const terminalFocusOwner = splitPeer ? getTerminalFocusOwner(view.document) : null;
     const command = resolveChatShortcutCommand(event, input.keybindings, input.scriptKeybindings, {
       matchCommand: (candidate) =>
         ownsCommand(candidate) || COMPOSER_SHORTCUT_COMMANDS.has(candidate),
@@ -323,6 +335,8 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     });
     let run: ChatShortcutHandler | undefined;
     if (command && ownsCommand(command)) {
+      if (isRightPanelShortcutBlockedByContextMenu(command)) return;
+      if (isBlockedByOpenLayer(command) && view.document.querySelector(OPEN_LAYER)) return;
       if (command === "thread.stop" && deferEscapeStop(event, view.document)) return;
       run = input.commands[command];
     } else if (
@@ -332,7 +346,13 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     ) {
       run = composerShortcutCommands(input.composerRef, input.branchToolbarRef)[command];
     }
-    if (!run || run({ event, terminalFocusOwner: null }) === false) return;
+    if (!run) return;
+    if (
+      run({ event, terminalFocusOwner }) === false &&
+      (terminalFocusOwner === null ||
+        (command !== "terminal.previous" && command !== "terminal.next"))
+    )
+      return;
     event.preventDefault();
     event.stopPropagation();
   });
@@ -342,7 +362,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
       ? (composerElement?.closest<HTMLElement>("[data-side-chat-pane]") ?? null)
       : null;
     if (embedded && !pane) return;
-    const splitPeer = pane?.closest("[data-thread-split-main]") != null;
+    const splitPeer = pane?.hasAttribute("data-split-column") === true;
     // Split peers wait for React and document Escape handlers. A side panel must beat its sheet.
     const target: Pick<HTMLElement, "addEventListener" | "removeEventListener"> =
       pane && !splitPeer ? pane : view;

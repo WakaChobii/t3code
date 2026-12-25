@@ -77,7 +77,7 @@ const PENDING_USER_INPUT_OPTIONS_ATTRIBUTE = "data-pending-user-input-options";
 // so we must leave its letters alone or the composer takes them first.
 function isSurfaceLauncherKey(event: KeyboardEvent): boolean {
   const launcherKeys = eventDocument(event)
-    .querySelector(`[${SURFACE_LAUNCHER_KEYS_ATTRIBUTE}]`)
+    .querySelector(`[${SURFACE_LAUNCHER_KEYS_ATTRIBUTE}]:not([data-side-chat-pane] *)`)
     ?.getAttribute(SURFACE_LAUNCHER_KEYS_ATTRIBUTE)
     ?.toLowerCase();
   const key = surfaceShortcutKey(event);
@@ -116,7 +116,8 @@ export function shouldRedirectInputToComposer(event: Event): boolean {
   if (eventPathContainsSelector(event, TYPE_TO_FOCUS_INTERACTIVE_SELECTOR)) return false;
   const doc = eventDocument(event);
   if (doc.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR)) return false;
-  if (doc.querySelector('[data-chat-column-maximized-away="true"]')) return false;
+  if (doc.querySelector('[data-chat-column-maximized-away="true"]:not([data-side-chat-pane] *)'))
+    return false;
   return true;
 }
 
