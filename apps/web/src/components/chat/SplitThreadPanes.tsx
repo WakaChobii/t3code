@@ -171,7 +171,7 @@ export function SplitThread({
       // Takes focus on a click outside its controls, so Escape and typing stay out of the main chat.
       tabIndex={-1}
       aria-label={title}
-      className={`${COLUMN} ${SPLIT_COLUMN} flex-col border-border outline-none ${stacked ? "border-t" : "border-l"}`}
+      className={`${COLUMN} ${SPLIT_COLUMN} [--split-column-actions-width:4rem] flex-col border-border outline-none ${stacked ? "border-t" : "border-l"}`}
       style={stacked ? BELOW_TITLE_BAR : last ? undefined : AWAY_FROM_WINDOW_CONTROLS}
     >
       {unavailable ? (

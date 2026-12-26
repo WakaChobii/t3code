@@ -1436,6 +1436,8 @@ export default function ChatView(props: ChatViewProps) {
   // A narrow split column has room for either the chat or its panel.
   const rightPanelMaximized =
     !bare && canMaximizeRightPanel && (rightPanelState.maximized === true || narrowColumn);
+  // The chat of a split column, with its details and terminal drawer, is behind its panel.
+  const chatCovered = sharesWindow && rightPanelMaximized;
   const inlineRightPanelOwnsTitleBar = rightPanelOpen && !shouldUsePlanSidebarSheet;
   const [threadPanelPopoverHandle] = useState(PopoverCreateHandle);
   const [chatCanvasStore] = useState(createChatCanvasStore);
@@ -2395,6 +2397,7 @@ export default function ChatView(props: ChatViewProps) {
     toggleTerminalVisibilityStable,
     shortcuts: terminalShortcuts,
   } = useChatTerminalActions({
+    chatCovered,
     environmentId,
     composerRef,
     terminalUiState,
@@ -2968,6 +2971,7 @@ export default function ChatView(props: ChatViewProps) {
     toggleThreadPanelStable,
     shortcuts: rightPanelShortcuts,
   } = useRightPanelActions({
+    chatCovered,
     activeThreadRef,
     activeProject,
     activeRightPanelSurface,
@@ -4102,10 +4106,11 @@ export default function ChatView(props: ChatViewProps) {
   ) : null;
   const panelToggleControlProps = {
     terminalAvailable: activeProject !== null,
-    terminalOpen: terminalUiState.terminalOpen,
+    terminalOpen: terminalUiState.terminalOpen && !chatCovered,
     terminalShortcutLabel: shortcutLabelForCommand(keybindings, "terminal.toggle"),
-    threadPanelOpen,
-    threadPanelPresentation,
+    threadPanelOpen: threadPanelOpen && !chatCovered,
+    // A split column pins its details, so its button is a plain toggle.
+    threadPanelPresentation: sharesWindow ? "inline" : threadPanelPresentation,
     threadPanelPopoverHandle,
     threadPanelShortcutLabel: shortcutLabelForCommand(keybindings, "threadPanel.toggle"),
     rightPanelAvailable: activeProject !== null,
@@ -4122,7 +4127,7 @@ export default function ChatView(props: ChatViewProps) {
   const panelToggleControls = (
     <PanelLayoutControls
       {...panelToggleControlProps}
-      showThreadPanelControl={!inlineRightPanelOwnsTitleBar}
+      showThreadPanelControl={!inlineRightPanelOwnsTitleBar || chatCovered}
     />
   );
   const threadPanelHeaderControl = <ThreadPanelHeaderControl {...panelToggleControlProps} />;
@@ -4167,7 +4172,7 @@ export default function ChatView(props: ChatViewProps) {
       {bare ? null : (
         <DeviceSetupDialogHost threadKey={activeThreadKey} threadRef={activeThreadRef} />
       )}
-      {rightPanelControlsAtRoot && !bare ? panelLayoutControls : null}
+      {rightPanelControlsAtRoot && !bare && !sharesWindow ? panelLayoutControls : null}
       <div
         className={cn(
           "flex min-h-0 min-w-0 flex-col overflow-x-hidden",
@@ -4208,7 +4213,7 @@ export default function ChatView(props: ChatViewProps) {
               />
             ) : null}
             {!rightPanelControlsAtRoot && !rightPanelControlsInPanel ? panelLayoutControls : null}
-            {inlineRightPanelOwnsTitleBar ? threadPanelHeaderControl : null}
+            {inlineRightPanelOwnsTitleBar && !chatCovered ? threadPanelHeaderControl : null}
             <ChatHeader
               splitEnabled={splitMain !== null}
               reserveColumnActions={column !== undefined}
@@ -4786,6 +4791,7 @@ export default function ChatView(props: ChatViewProps) {
                 <ThreadDetailsPanel
                   anchor={threadPanelPopoverAnchorRef}
                   handle={threadPanelPopoverHandle}
+                  pinned={sharesWindow}
                   forceNewWorktree={multipleModelSelections !== null}
                   environmentId={detailsEnvironmentId}
                   threadId={detailsThreadId}
@@ -4971,6 +4977,10 @@ export default function ChatView(props: ChatViewProps) {
           {rightPanelContent}
         </ChatRightPanel>
       ) : null}
+      {/* Electron ignores z-index: the last region over a point decides whether it drags the window
+          or takes the click. The headers reserve the window's corner, but not a split column's, so
+          a column's controls come after both of its title bars. */}
+      {rightPanelControlsAtRoot && !bare && sharesWindow ? panelLayoutControls : null}
 
       <RevertConfirmHost
         threadKey={routeThreadKey}

@@ -32,4 +32,8 @@ Never push to `upstream`, and never open a pull request there unless the user as
 
 - **Split view**: from pingdotgg/t3code#65037, web part only, adapted to v0.1.17. If upstream ships its own, drop ours. Our changes on top: every split thread is a full column (`EmbeddedThread` with `column`) with its own header, details, terminal drawer and right panel; a column under 720px shows its panel in place of the chat; shortcuts act on the focused column (`lib/splitColumn.ts`); columns survive disconnects and close when their thread is archived or deleted.
 
+  In a column the details card is pinned until toggled off, and details and terminal bring the chat back when the panel covers it.
+
+- **Title bar clicks**: the desktop app swallows clicks where a `drag-region` box comes later in the document than the button, whatever the z-index. A normal browser never shows this. `SplitThreadPanes.browser.test.tsx` checks it; run it after touching headers, panel tabs or their buttons.
+
 `.repos/` is left out on purpose (sparse checkout); it is unused reference code.

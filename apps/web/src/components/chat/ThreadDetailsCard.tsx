@@ -25,6 +25,7 @@ export function ThreadDetailsCard({
   threadRef,
   anchor,
   handle,
+  pinned = false,
   contentKey,
   onContextMenu,
   children,
@@ -32,6 +33,8 @@ export function ThreadDetailsCard({
   threadRef: ScopedThreadRef;
   anchor: RefObject<Element | null>;
   handle: ReturnType<typeof PopoverCreateHandle>;
+  /** Without room beside the chat, covers part of it until toggled off instead of popping over. */
+  pinned?: boolean | undefined;
   /** Changes when the set of rendered items changes, so cached heights are measured again. */
   contentKey: string;
   onContextMenu?: MouseEventHandler<HTMLDivElement>;
@@ -59,6 +62,7 @@ export function ThreadDetailsCard({
   const contentHeights =
     measurements.key === measurementKey ? measurements.heights : { full: 0, compact: 0 };
   const height = placement?.height ?? Math.max(0, (canvas?.container.height ?? 0) - 52);
+  const covering = pinned && mode === "popover";
   const density = resolveThreadDetailsCardDensity(height, contentHeights);
   const measureDetailsCard = canvas?.measureDetailsCard;
   const cardWidth = preferredPlacement?.width;
@@ -124,9 +128,10 @@ export function ThreadDetailsCard({
       className={cn(
         "dropdown-glass isolate contain-paint grid max-h-full grid-rows-[minmax(0,1fr)] overflow-hidden rounded-2xl",
         mode === "popover" &&
+          !covering &&
           "max-h-[min(calc(100dvh-6.5rem),calc(var(--available-height,100dvh)-1rem))]",
       )}
-      style={placement ? { maxHeight: height } : undefined}
+      style={placement || covering ? { maxHeight: height } : undefined}
       onContextMenu={onContextMenu}
       data-thread-details-card
     >
@@ -138,7 +143,7 @@ export function ThreadDetailsCard({
   return (
     <Popover
       handle={handle}
-      open={mode === "popover" && popoverOpen}
+      open={mode === "popover" && popoverOpen && !covering}
       onOpenChange={(open, details) => {
         // Escape during a block drag cancels the drag, which listens on the document.
         if (
@@ -164,7 +169,7 @@ export function ThreadDetailsCard({
         useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", open);
       }}
     >
-      {placement && inlineOpen ? (
+      {(placement && inlineOpen) || (covering && popoverOpen) ? (
         <aside
           {...detailsArea}
           data-workspace-focus-key={`details:${threadRef.environmentId}:${threadRef.threadId}`}
@@ -173,12 +178,21 @@ export function ThreadDetailsCard({
             "absolute z-20",
             topInset > 0 && "transition-[top] duration-150 ease-out motion-reduce:transition-none",
           )}
-          style={{
-            right: placement.right,
-            top: placement.y,
-            width: placement.width,
-            maxHeight: height,
-          }}
+          style={
+            placement
+              ? {
+                  right: placement.right,
+                  top: placement.y,
+                  width: placement.width,
+                  maxHeight: height,
+                }
+              : {
+                  right: THREAD_DETAILS_CARD_GAP,
+                  top: THREAD_DETAILS_CARD_GAP + topInset,
+                  width: `min(var(--thread-details-panel-width), calc(100% - ${2 * THREAD_DETAILS_CARD_GAP}px))`,
+                  maxHeight: height,
+                }
+          }
           data-density={density}
           data-thread-details-panel="inline"
         >
@@ -189,7 +203,7 @@ export function ThreadDetailsCard({
           mounted, because its exit animation never finishes. Staying in the tree
           lets it close cleanly when the card switches inline. */}
       <PopoverPopup
-        {...(mode === "popover" ? detailsArea : {})}
+        {...(mode === "popover" && !covering ? detailsArea : {})}
         role="dialog"
         data-workspace-focus-key={`details:${threadRef.environmentId}:${threadRef.threadId}`}
         initialFocus={() => {
@@ -206,7 +220,7 @@ export function ThreadDetailsCard({
         variant="panel"
         padding="none"
       >
-        {mode === "popover" ? (
+        {mode === "popover" && !covering ? (
           <div data-density={density} data-thread-details-panel="popover">
             {card}
           </div>

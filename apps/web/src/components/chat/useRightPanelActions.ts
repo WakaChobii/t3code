@@ -55,6 +55,8 @@ import { previewEnvironment } from "../../state/preview";
 import { useAtomCommand } from "../../state/use-atom-command";
 import type { ChatShortcutCommands } from "./useChatShortcuts";
 interface RightPanelActionsInput {
+  /** The right panel hides the chat of a split column. */
+  readonly chatCovered: boolean;
   readonly activeThreadRef: ScopedThreadRef | null;
   readonly activeProject: EnvironmentProject | null;
   readonly activeRightPanelSurface: RightPanelSurface | null;
@@ -90,6 +92,23 @@ export function needsDeviceSetup(
     : !serverSettings?.enableDeviceSupport || !serverSettings.deviceOnboardingCompleted;
 }
 
+/** Closes the panel, floating the browser or device it showed. */
+export function closeRightPanel(
+  threadRef: ScopedThreadRef,
+  activeSurface: RightPanelSurface | null,
+): void {
+  const source = panelSurfaceMiniPlayerSource(activeSurface);
+  if (source) {
+    floatPanelSurfaceOnClose(threadRef, source, {
+      autoShowFloatingPreview: getClientSettings().browserAutoShowFloatingPreview,
+      previewState: readThreadPreviewState(threadRef),
+      deviceState: source.kind === "device" ? readLoadedDeviceState(threadRef.environmentId) : null,
+    });
+  }
+  useRightPanelStore.getState().setMaximized(threadRef, false);
+  useRightPanelStore.getState().close(threadRef);
+}
+
 /**
  * Opening, closing, and arranging the right panel's surfaces: browser, diff, files, pull
  * requests, device, and terminal tabs.
@@ -97,6 +116,7 @@ export function needsDeviceSetup(
 export function useRightPanelActions(input: RightPanelActionsInput) {
   const m = useMessages();
   const {
+    chatCovered,
     activeThreadRef,
     activeProject,
     activeRightPanelSurface,
@@ -213,19 +233,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   };
   const keepFileSurfaceStable = useStableCallback(keepFileSurface);
   const closePreviewPanel = () => {
-    if (activeThreadRef) {
-      const source = panelSurfaceMiniPlayerSource(activeRightPanelSurface);
-      if (source) {
-        floatPanelSurfaceOnClose(activeThreadRef, source, {
-          autoShowFloatingPreview: getClientSettings().browserAutoShowFloatingPreview,
-          previewState: readThreadPreviewState(activeThreadRef),
-          deviceState:
-            source.kind === "device" ? readLoadedDeviceState(activeThreadRef.environmentId) : null,
-        });
-      }
-      useRightPanelStore.getState().setMaximized(activeThreadRef, false);
-      useRightPanelStore.getState().close(activeThreadRef);
-    }
+    if (activeThreadRef) closeRightPanel(activeThreadRef, activeRightPanelSurface);
   };
   const closePreviewPanelStable = useStableCallback(closePreviewPanel);
   const togglePreviewPanel = () => {
@@ -294,6 +302,12 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   const toggleThreadPanel = () => {
     if (!activeThreadRef) return;
     const store = useRightPanelStore.getState();
+    if (chatCovered) {
+      closePreviewPanel();
+      // The card moves inline by itself if the uncovered chat has room beside it.
+      store.setThreadPanelOpen(activeThreadRef, "popover", true);
+      return;
+    }
     if (threadPanelPresentation === "inline") {
       const open = selectThreadPanelOpen(
         store.threadPanelVisibilityByThreadKey,

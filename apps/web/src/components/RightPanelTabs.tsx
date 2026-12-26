@@ -1756,7 +1756,10 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         )}
         data-right-panel-tabbar
       >
-        <div ref={attachTabStrip} className="flex h-full min-w-0 flex-1 items-center gap-1">
+        <div
+          ref={attachTabStrip}
+          className="mr-(--split-column-actions-width,0px) flex h-full min-w-0 flex-1 items-center gap-1"
+        >
           <ScrollArea
             radius="none"
             hideScrollbars

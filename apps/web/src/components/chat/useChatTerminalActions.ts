@@ -31,6 +31,7 @@ import {
   type RightPanelSurface,
   useRightPanelStore,
 } from "../../rightPanelStore";
+import { closeRightPanel } from "./useRightPanelActions";
 import { openUrlInPreview } from "../../browser/openFileInPreview";
 import { isPreviewAvailableFor } from "../../browser/previewRuntime";
 import { resolveDiscoveredServerUrl } from "../../browser/browserTargetResolver";
@@ -67,6 +68,8 @@ export interface TerminalLaunchContext {
 }
 
 interface ChatTerminalActionsInput {
+  /** The right panel hides the chat of a split column, with its terminal drawer. */
+  readonly chatCovered: boolean;
   readonly environmentId: EnvironmentId;
   readonly composerRef: ComposerHandleRef;
   readonly terminalUiState: ReturnType<typeof selectThreadTerminalUiState>;
@@ -93,6 +96,7 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
   const m = useMessages();
   const view = useOwnerWindow();
   const {
+    chatCovered,
     environmentId,
     composerRef,
     terminalUiState,
@@ -150,13 +154,14 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
   const setTerminalOpenStable = useStableCallback(setTerminalOpen);
   const toggleTerminalVisibility = () => {
     if (!activeThreadRef) return;
-    const nextOpen = !terminalUiState.terminalOpen;
+    const nextOpen = chatCovered || !terminalUiState.terminalOpen;
     if (
       nextOpen &&
       !readEnvironmentScope(environmentId, AuthTerminalReadScope) &&
       !hasTerminalWriteAccess()
     )
       return;
+    if (chatCovered) closeRightPanel(activeThreadRef, activeRightPanelSurface);
     if (nextOpen && hasTerminalWriteAccess() && terminalUiState.terminalIds.length === 0) {
       // Server-created setup terminals exist before this client's drawer mounts.
       // Reuse them before allocating a shell from the still-empty UI state.
