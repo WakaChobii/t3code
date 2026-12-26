@@ -122,6 +122,9 @@ function MainWindowBrowserSurfaceSlot(props: BrowserSurfaceSlotProps) {
     // Inline shells animate without resizing the slot, so observe the shell too.
     const panel = element.closest('[data-preview-panel-mode="inline"]');
     if (panel) observed.push(panel);
+    // Dragging a split divider moves a fixed-width panel along with its column's edge.
+    const column = element.closest("[data-split-column]");
+    if (column) observed.push(column);
     // Sidebar width changes move the slot without changing its size or column offset.
     observed.push(...document.querySelectorAll('[data-slot="sidebar-gap"]'));
     const stopObserving = observeResize(observed, update);

@@ -3,14 +3,14 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import { AppRoot } from "~/AppRoot";
 import "~/components/ChatView";
 import "~/index.css";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
-import { exitSplit, splitWith } from "~/threadSplitStore";
+import { exitSplit, setStacked, splitWith } from "~/threadSplitStore";
 import {
   ENVIRONMENT_ID,
   installFakeEnvironment,
@@ -84,9 +84,12 @@ let run = 0;
 
 async function renderSplit(peers: number) {
   run += 1;
-  const threads = ["main", "second", "third"]
-    .slice(0, peers + 1)
-    .map((name) => threadWithHistory(`thread-${name}-${run}`, 1));
+  for (const key of Object.keys(localStorage)) {
+    if (key.startsWith("t3code:split-sizes:")) localStorage.removeItem(key);
+  }
+  const threads = ["main", "second", "third"].map((name) =>
+    threadWithHistory(`thread-${name}-${run}`, 1),
+  );
   const environment = installFakeEnvironment(threads);
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
@@ -100,12 +103,17 @@ async function renderSplit(peers: number) {
   const app = await render(<AppRoot router={router} />, { router: false });
   await expect.element(page.getByTestId("composer-editor").first()).toBeVisible();
   const [main, ...others] = threads.map((thread) => scopeThreadRef(ENVIRONMENT_ID, thread.id));
+  const spare = others.splice(peers);
   for (const other of others) await act(() => splitWith(main!, other));
   await vi.waitFor(() => {
     expect(columns()).toHaveLength(peers + 1);
     for (const [column] of columns().entries()) button(column, PANEL);
   });
   return {
+    add: async () => {
+      await act(() => splitWith(main!, spare[0]!));
+      await vi.waitFor(() => expect(columns()).toHaveLength(peers + 2));
+    },
     [Symbol.asyncDispose]: async () => {
       await act(() => exitSplit());
       await app[Symbol.asyncDispose]();
@@ -165,4 +173,94 @@ it("details and terminal come out from behind a panel that covers its column", a
   await click(1, TERMINAL);
   await vi.waitFor(() => expect(pressed(TERMINAL)).toEqual([false, true, false]));
   expect(pressed(PANEL)).toEqual([false, false, false]);
+});
+
+const dividers = () => [...document.querySelectorAll<HTMLElement>("[data-split-resize]")];
+const sizes = (side: "width" | "height" = "width") =>
+  columns().map((column) => Math.round(column.getBoundingClientRect()[side]));
+const expectSizes = (expected: number[], side?: "width" | "height") =>
+  // Each drag can round to the next pixel.
+  vi.waitFor(() => {
+    for (const [index, size] of sizes(side).entries()) {
+      expect(Math.abs(size - expected[index]!), `${sizes(side)} vs ${expected}`).toBeLessThan(6);
+    }
+  });
+
+/** Presses the middle of a divider with a real mouse, moves it and lets go. */
+async function dragDivider(index: number, by: { x?: number; y?: number }) {
+  const divider = dividers()[index]!;
+  const { width, height } = divider.getBoundingClientRect();
+  const from = { x: width / 2, y: height / 2 };
+  await userEvent.dragAndDrop(divider, document.body, {
+    sourcePosition: from,
+    targetPosition: {
+      // The mouse cannot leave the page.
+      x: Math.min(
+        window.innerWidth - 2,
+        Math.max(1, divider.getBoundingClientRect().left + from.x + (by.x ?? 0)),
+      ),
+      y: divider.getBoundingClientRect().top + from.y + (by.y ?? 0),
+    },
+    steps: 5,
+  });
+}
+
+it("dragging a divider resizes only the panes beside it, down to a minimum", async () => {
+  await using _split = await renderSplit(2);
+  const [first, second, third] = sizes() as [number, number, number];
+  expect(Math.abs(first - third)).toBeLessThan(3);
+
+  await dragDivider(0, { x: 150 });
+  await expectSizes([first + 150, second - 150, third]);
+  await dragDivider(1, { x: -60 });
+  await expectSizes([first + 150, second - 210, third + 60]);
+
+  // The panes keep the sizes, and their buttons still work beside the dividers.
+  expect(buttonsUnderWindowDragging()).toEqual([]);
+
+  await dragDivider(0, { x: -1000 });
+  await expectSizes([340, first + second - 60 - 340, third + 60]);
+
+  await userEvent.dblClick(dividers()[1]!);
+  await expectSizes([first, second, third]);
+
+  // The last pane stops earlier, because the window's own buttons sit in its header.
+  document.documentElement.style.setProperty("--workspace-native-controls-inset", "140px");
+  try {
+    await dragDivider(1, { x: 1000 });
+    await expectSizes([first, second + third - 480, 480]);
+  } finally {
+    document.documentElement.style.removeProperty("--workspace-native-controls-inset");
+  }
+});
+
+it("each arrangement remembers its own sizes", async () => {
+  await using split = await renderSplit(1);
+  const [first, second] = sizes() as [number, number];
+  await dragDivider(0, { x: 200 });
+  await expectSizes([first + 200, second - 200]);
+  await split.add();
+  const third = (first + second) / 3;
+  await expectSizes([third, third, third]);
+  await click(2, "Close");
+  await expectSizes([first + 200, second - 200]);
+});
+
+it("stacked panes resize up and down, and the arrow keys move a divider", async () => {
+  await using _split = await renderSplit(1);
+  dividers()[0]!.focus();
+  const [left, right] = sizes() as [number, number];
+  await userEvent.keyboard("{ArrowLeft}");
+  await expectSizes([left - 40, right + 40]);
+  await act(() => setStacked(true));
+  try {
+    await vi.waitFor(() => expect(dividers()[0]!.ariaOrientation).toBe("horizontal"));
+    const [top, bottom] = sizes("height") as [number, number];
+    expect(Math.abs(top - bottom)).toBeLessThan(3);
+    await dragDivider(0, { y: 120 });
+    await expectSizes([top + 120, bottom - 120], "height");
+  } finally {
+    await act(() => setStacked(false));
+  }
+  await expectSizes([left - 40, right + 40]);
 });

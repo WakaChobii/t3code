@@ -5,7 +5,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { ArrowUpRightIcon, Columns2Icon, Rows2Icon, XIcon } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, Fragment, type ReactNode } from "react";
 
 import { observeResize } from "../../lib/observeResize";
 import { useHiddenThreadKeys, useQuietThreadShell } from "../../state/entities";
@@ -16,6 +16,8 @@ import { EmbeddedThread } from "./EmbeddedThread";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Button } from "../ui/button";
 import { SubagentPaneHeader } from "./SideThreadPane";
+import { SplitResizeHandle } from "./SplitResizeHandle";
+import { splitPaneStyle, useSplitSizes } from "./splitPaneSizes";
 
 const COLUMN = "relative flex min-h-0 min-w-0 flex-1 overflow-hidden";
 // The panel toggles sit in the window's corner; in split view each column has its own.
@@ -57,26 +59,50 @@ export function SplitThreadPanes({
   const gt = useGT();
   const split = useThreadSplit();
   const layout = main ? splitLayout(split, main) : null;
+  const stacked = layout?.stacked ?? false;
+  const paneCount = 1 + (layout?.visible.length ?? 0);
+  const { sizes, setSizes } = useSplitSizes(paneCount, stacked);
+  // What a dropped thread would get, for the outline shown while dragging it here.
+  const nextSizes = useSplitSizes(paneCount + 1, stacked).sizes;
+  const nextShare = nextSizes.at(-1)! / nextSizes.reduce((sum, size) => sum + size, 0);
   return (
     <div
       ref={main ? observeSplitSize : undefined}
       data-thread-split-main={main ? scopedThreadKey(main) : undefined}
-      className={`group/split relative flex min-h-0 min-w-0 flex-1 ${layout?.stacked ? "flex-col" : ""}`}
+      className={`group/split relative flex min-h-0 min-w-0 flex-1 ${stacked ? "flex-col" : ""}`}
     >
       <div
         data-split-column
         className={`${COLUMN} ${layout?.visible.length ? SPLIT_COLUMN : ""}`}
-        style={layout?.visible.length && !layout.stacked ? AWAY_FROM_WINDOW_CONTROLS : undefined}
+        style={
+          paneCount > 1
+            ? {
+                ...(stacked ? undefined : AWAY_FROM_WINDOW_CONTROLS),
+                ...splitPaneStyle(sizes[0]!, stacked),
+              }
+            : undefined
+        }
       >
         {children}
       </div>
       {layout?.visible.map((ref, index) => (
-        <SplitThread
-          key={scopedThreadKey(ref)}
-          threadRef={ref}
-          stacked={layout.stacked}
-          last={index === layout.visible.length - 1}
-        />
+        <Fragment key={scopedThreadKey(ref)}>
+          <SplitThread
+            threadRef={ref}
+            stacked={stacked}
+            last={index === layout.visible.length - 1}
+            style={{ ...splitPaneStyle(sizes[index + 1]!, stacked), order: 2 * index + 2 }}
+          />
+          {/* After its pane, so the pane's title bar does not swallow the press; `order` puts it in front. */}
+          <SplitResizeHandle
+            key={`${paneCount}-${stacked}`}
+            index={index}
+            order={2 * index + 1}
+            sizes={sizes}
+            stacked={stacked}
+            onResize={setSizes}
+          />
+        </Fragment>
       ))}
       {layout?.canAdd ? (
         <div
@@ -84,7 +110,7 @@ export function SplitThreadPanes({
           className="pointer-events-none absolute right-2 bottom-2 z-40 hidden items-center justify-center rounded-2xl border-2 border-dashed border-primary/60 bg-primary/10 group-data-[thread-context-over=split]/split:top-2 group-data-[thread-context-over=split]/split:w-(--split-preview-width) group-data-[thread-context-over=split]/split:flex group-data-[thread-context-over=below]/split:inset-x-2 group-data-[thread-context-over=below]/split:top-1/2 group-data-[thread-context-over=below]/split:flex"
           style={
             {
-              "--split-preview-width": `calc(${100 / (layout.visible.length + 2)}% - 1rem)`,
+              "--split-preview-width": `calc(${100 * nextShare}% - 1rem)`,
             } as CSSProperties
           }
         >
@@ -109,11 +135,13 @@ export function SplitThread({
   threadRef,
   stacked = false,
   last = false,
+  style,
   onSelect,
 }: {
   threadRef: ScopedThreadRef;
   stacked?: boolean;
   last?: boolean;
+  style?: CSSProperties;
   /** In the picker only the header is shown, including for panes that no longer fit. */
   onSelect?: () => void;
 }) {
@@ -172,7 +200,10 @@ export function SplitThread({
       tabIndex={-1}
       aria-label={title}
       className={`${COLUMN} ${SPLIT_COLUMN} [--split-column-actions-width:4rem] flex-col border-border outline-none ${stacked ? "border-t" : "border-l"}`}
-      style={stacked ? BELOW_TITLE_BAR : last ? undefined : AWAY_FROM_WINDOW_CONTROLS}
+      style={{
+        ...(stacked ? BELOW_TITLE_BAR : last ? undefined : AWAY_FROM_WINDOW_CONTROLS),
+        ...style,
+      }}
     >
       {unavailable ? (
         header

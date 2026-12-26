@@ -5,6 +5,12 @@
 @source "../../../packages/terminal-ghostty/src";
 
 /* Resizing changes this value every frame. Only width consumers opt into inheriting it. */
+/* A split pane's size while its divider is dragged. */
+@property --split-drag-size {
+  syntax: "*";
+  inherits: false;
+}
+
 @property --resizable-width {
   syntax: "<length>";
   inherits: false;

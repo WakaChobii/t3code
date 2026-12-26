@@ -8,7 +8,8 @@ export interface ResizeBounds {
 
 interface ResizeSession {
   width: number;
-  edge: "left" | "right";
+  /** The edge being dragged; "top" and "bottom" resize heights. */
+  edge: "left" | "right" | "top" | "bottom";
   /** The first `resize` argument is clamped; the second retains pointer intent. */
   bounds: ResizeBounds;
   resize: (width: number, rawWidth: number) => number;
@@ -21,13 +22,17 @@ function clampToBounds(width: number, bounds: ResizeBounds): number {
   return Math.max(bounds.min, Math.min(bounds.max, width));
 }
 
+const isVertical = ({ edge }: ResizeSession) => edge === "top" || edge === "bottom";
+const position = (session: ResizeSession, event: PointerEvent) =>
+  isVertical(session) ? event.clientY : event.clientX;
+
 interface ActiveDrag<T extends HTMLElement> {
   session: ResizeSession;
   target: T;
   pointerId: number;
   pointerType: string;
-  startX: number;
-  pendingX: number;
+  start: number;
+  pending: number;
   width: number;
   moved: boolean;
   frame: number | null;
@@ -40,7 +45,8 @@ function createResizeDrag<T extends HTMLElement>() {
   const flush = () => {
     const active = drag;
     if (!active) return;
-    const delta = (active.pendingX - active.startX) * (active.session.edge === "left" ? -1 : 1);
+    const { edge } = active.session;
+    const delta = (active.pending - active.start) * (edge === "left" || edge === "top" ? -1 : 1);
     if (Math.abs(delta) > 2) active.moved = true;
     const rawWidth = active.session.width + delta;
     active.width = active.session.resize(clampToBounds(rawWidth, active.session.bounds), rawWidth);
@@ -71,7 +77,7 @@ function createResizeDrag<T extends HTMLElement>() {
     const active = drag;
     if (!active || active.pointerId !== event.pointerId) return;
     event.preventDefault();
-    if (usePosition) active.pendingX = event.clientX;
+    if (usePosition) active.pending = position(active.session, event);
     finish(usePosition || !active.session.cancelOnInterrupt);
   };
 
@@ -103,22 +109,22 @@ function createResizeDrag<T extends HTMLElement>() {
         target: event.currentTarget,
         pointerId: event.pointerId,
         pointerType: event.pointerType,
-        startX: event.clientX,
-        pendingX: event.clientX,
+        start: position(session, event),
+        pending: position(session, event),
         width: session.width,
         moved: false,
         frame: null,
         onBlur,
       };
-      doc.body.style.cursor = "col-resize";
+      doc.body.style.cursor = isVertical(session) ? "row-resize" : "col-resize";
       doc.body.style.userSelect = "none";
     },
     onPointerMove(event: PointerEvent<T>) {
       const active = drag;
       if (!active || !isPressMove(active, event)) return;
       event.preventDefault();
-      active.pendingX = event.clientX;
-      if (Math.abs(event.clientX - active.startX) > 2) active.moved = true;
+      active.pending = position(active.session, event);
+      if (Math.abs(active.pending - active.start) > 2) active.moved = true;
       if (active.frame !== null) return;
       active.frame = requestAnimationFrame(() => {
         active.frame = null;
